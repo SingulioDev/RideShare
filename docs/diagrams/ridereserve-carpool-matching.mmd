@@ -1,0 +1,73 @@
+%% RideReserve: Carpool Matching Flow
+sequenceDiagram
+    actor Rider
+    actor Driver
+    participant App
+    participant API
+    participant Matching
+    participant PostGIS
+    participant Notify
+
+    Note over Rider,Driver: SETUP PHASE
+
+    Rider->>App: Create commute profile
+    Note over Rider: Home → Work, Mon-Fri, arrive by 8:30am
+    App->>API: POST /carpool/profiles
+    API->>PostGIS: Store rider route + schedule
+
+    Driver->>App: Create driver route
+    Note over Driver: Same area, 4 seats available, $8/seat
+    App->>API: POST /carpool/driver-routes
+    API->>PostGIS: Store driver route + schedule
+
+    Note over Rider,Driver: MATCHING PHASE
+
+    Rider->>App: "Find carpool matches"
+    App->>API: GET /carpool/matches
+
+    API->>Matching: MatchRequest(rider_id)
+    Matching->>PostGIS: Spatial query — drivers near route (10km)
+    PostGIS-->>Matching: Nearby drivers (filtered by schedule overlap)
+    Matching->>Matching: Score calculation:
+    Note over Matching: • Route overlap (40%)
+    Note over Matching: • Pickup distance (30%)
+    Note over Matching: • Schedule fit (15%)
+    Note over Matching: • Detour impact (10%)
+    Note over Matching: • Trust score (5%)
+
+    Matching-->>API: Top 20 ranked matches
+    API-->>App: Display matches with scores + prices
+
+    Note over Rider,Driver: BOOKING PHASE
+
+    Rider->>App: Select best match → Request to join
+    App->>API: POST /carpool/requests
+    API->>Notify: Push: "New carpool request for your commute"
+    Notify->>Driver: Push notification + optional SMS
+
+    Driver->>App: Review rider profile + route → Accept
+    App->>API: PUT /carpool/requests/{id}/accept
+    API->>PostGIS: Create recurring booking (Mon-Fri)
+    API->>Notify: Push: "Driver accepted! See you Monday 8am"
+    Notify->>Rider: Confirmation + driver details
+
+    Note over Rider,Driver: RIDE DAY
+
+    Driver->>App: "Starting route"
+    App->>API: PUT /trips/{id}/start
+    API->>Notify: Push: "Driver is on the way — 12 min ETA"
+
+    loop Live Tracking
+        Driver->>App: GPS location updates (WebSocket)
+        App->>Rider: Real-time driver position on map
+    end
+
+    Driver->>App: "Rider picked up"
+    Driver->>App: "Rider dropped off"
+
+    App->>API: Complete trip
+    API->>PS: Process payment ($8 fare - $1.50 fee)
+    PS-->>API: Payment processed
+
+    Rider->>App: Rate driver ⭐⭐⭐⭐⭐
+    Driver->>App: Rate rider ⭐⭐⭐⭐⭐

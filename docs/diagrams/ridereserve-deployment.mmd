@@ -1,0 +1,129 @@
+%% RideReserve: Deployment Architecture
+graph TB
+    subgraph "CDN + DNS"
+        CDN["CloudFront CDN"]
+        DNS["Route53<br/>ridereserve.app"]
+    end
+
+    subgraph "Kubernetes Cluster"
+        subgraph "Ingress"
+            ALB["AWS Load Balancer"]
+            ING["Traefik Ingress<br/>TLS · WAF · Rate Limiting"]
+        end
+
+        subgraph "API Gateway (ReplicaSet: 3+)"
+            GW1["API Gateway #1<br/>256Mi · 0.5 CPU"]
+            GW2["API Gateway #2<br/>256Mi · 0.5 CPU"]
+            GW3["API Gateway #3<br/>256Mi · 0.5 CPU"]
+        end
+
+        subgraph "Core Services"
+            US["User Svc ×2<br/>256Mi · 0.5 CPU"]
+            RS["Ride Svc ×2<br/>512Mi · 1 CPU"]
+            DS["Delivery Svc ×1<br/>256Mi · 0.5 CPU"]
+            CS["Carpool Svc ×2<br/>512Mi · 1 CPU"]
+            ME["Matching Engine ×2<br/>512Mi · 1 CPU"]
+            PS["Payment Svc ×1<br/>256Mi · 0.5 CPU"]
+            NS["Notification Svc ×1<br/>256Mi · 0.5 CPU"]
+        end
+
+        subgraph "Real-time Layer"
+            RT1["Phoenix #1<br/>WebSocket · Driver Locations"]
+            RT2["Phoenix #2<br/>WebSocket · Live Tracking"]
+        end
+
+        subgraph "Data Stores"
+            PG["PostgreSQL + PostGIS<br/>Primary · 4Gi · 2 CPU"]
+            PG_REPL["Read Replica<br/>Spatial queries offload"]
+            RED["Redis Cluster<br/>3 nodes · Driver locations"]
+            NATS["NATS ×3<br/>JetStream · Event streaming"]
+        end
+
+        subgraph "Observability"
+            OTEL["OpenTelemetry<br/>Collector (DaemonSet)"]
+            GRAF["Grafana<br/>Dashboards"]
+            LOKI["Loki<br/>Log Aggregation"]
+        end
+
+        subgraph "Background Jobs"
+            CRON1["Driver Location<br/>Cleanup (hourly)"]
+            CRON2["Recurring Booking<br/>Generator (daily)"]
+            CRON3["Payment Settlement<br/>(daily)"]
+            CRON4["Rating Decay<br/>Recalculation (weekly)"]
+        end
+    end
+
+    subgraph "External APIs"
+        MB["Mapbox API<br/>Routing · Geocoding"]
+        SC["Stripe Connect<br/>Payments · Payouts"]
+        TW["Twilio<br/>SMS · Verify"]
+        CK["Clerk<br/>Auth · User Management"]
+        FC["Firebase<br/>Push Notifications"]
+    end
+
+    DNS --> ALB
+    CDN --> ALB
+    ALB --> ING
+    ING --> GW1
+    ING --> GW2
+    ING --> GW3
+
+    GW1 --> US
+    GW1 --> RS
+    GW1 --> CS
+    GW1 --> RT1
+    GW2 --> DS
+    GW2 --> PS
+    GW2 --> NS
+    GW2 --> RT2
+    GW3 --> ME
+    GW3 --> RS
+
+    RS --> ME
+    CS --> ME
+    DS --> ME
+    ME --> PG
+    RT1 --> RED
+    RT2 --> RED
+
+    US --> PG
+    RS --> PG
+    CS --> PG
+    DS --> PG
+    PS --> PG
+
+    GW1 --> MB
+    ME --> MB
+    PS --> SC
+    NS --> TW
+    NS --> FC
+    GW1 --> CK
+
+    OTEL --> GRAF
+    OTEL --> LOKI
+
+    PG --> PG_REPL
+    CRON1 --> RED
+    CRON2 --> CS
+    CRON3 --> PS
+    CRON4 --> US
+
+    classDef client fill:#4A90D9,color:#fff
+    classDef infra fill:#7B68EE,color:#fff
+    classDef gateway fill:#228B22,color:#fff
+    classDef service fill:#2E8B57,color:#fff
+    classDef realtime fill:#D2691E,color:#fff
+    classDef data fill:#708090,color:#fff
+    classDef obs fill:#CD853F,color:#fff
+    classDef cron fill:#8B008B,color:#fff
+    classDef external fill:#9370DB,color:#fff
+
+    class CDN,DNS client
+    class ALB,ING infra
+    class GW1,GW2,GW3 gateway
+    class US,RS,DS,CS,ME,PS,NS service
+    class RT1,RT2 realtime
+    class PG,PG_REPL,RED,NATS data
+    class OTEL,GRAF,LOKI obs
+    class CRON1,CRON2,CRON3,CRON4 cron
+    class MB,SC,TW,CK,FC external

@@ -1,0 +1,79 @@
+%% RideReserve: System Architecture
+graph TB
+    subgraph "Client Layer"
+        IOS["iOS App<br/>React Native"]
+        AND["Android App<br/>React Native"]
+    end
+
+    subgraph "API Gateway"
+        GW["API Gateway<br/>Go/Gin<br/>Auth · Rate Limit · WS Upgrade"]
+    end
+
+    subgraph "Core Services"
+        US["User Service<br/>Profiles · Verification · Ratings"]
+        RS["Ride Service<br/>Booking · Scheduling · Status"]
+        DS["Delivery Service<br/>Packages · Proof · Insurance"]
+        CS["Carpool Service<br/>Commute Profiles · Groups · Recurring"]
+        ME["Matching Engine<br/>Spatial · Schedule · Detour · Trust"]
+        PS["Payment Service<br/>Stripe Connect · Payouts"]
+        NS["Notification Service<br/>Push · SMS · Email"]
+        RT["Real-time Service<br/>Elixir/Phoenix · Driver Location<br/>Live Trip Updates"]
+    end
+
+    subgraph "Data Layer"
+        PG["PostgreSQL + PostGIS<br/>Spatial Queries · Users · Bookings"]
+        RD["Redis Cluster<br/>Driver Locations · Sessions"]
+        NQ["NATS JetStream<br/>Booking Events · Payments · Notifications"]
+    end
+
+    subgraph "External APIs"
+        MB["Mapbox / OSRM<br/>Routing · ETA · Geocoding"]
+        SC["Stripe Connect<br/>Marketplace Payments"]
+        TW["Twilio<br/>SMS · Identity Verify"]
+        CK["Clerk<br/>Authentication"]
+        FC["Firebase Cloud Messaging<br/>Push Notifications"]
+    end
+
+    IOS --> GW
+    AND --> GW
+    GW --> US
+    GW --> RS
+    GW --> DS
+    GW --> CS
+    GW --> RT
+    RS --> ME
+    DS --> ME
+    CS --> ME
+    RS --> PS
+    DS --> PS
+    CS --> PS
+    NS --> NQ
+    PS --> NQ
+    RS --> NQ
+    US --> PG
+    RS --> PG
+    DS --> PG
+    CS --> PG
+    ME --> PG
+    ME --> RD
+    RT --> RD
+    GW --> MB
+    ME --> MB
+    PS --> SC
+    NS --> TW
+    NS --> FC
+    GW --> CK
+
+    classDef client fill:#4A90D9,color:#fff
+    classDef gateway fill:#7B68EE,color:#fff
+    classDef service fill:#2E8B57,color:#fff
+    classDef data fill:#708090,color:#fff
+    classDef external fill:#9370DB,color:#fff
+    classDef realtime fill:#D2691E,color:#fff
+
+    class IOS,AND client
+    class GW gateway
+    class US,RS,DS,CS,ME,PS,NS service
+    class RT realtime
+    class PG,RD,NQ data
+    class MB,SC,TW,CK,FC external
